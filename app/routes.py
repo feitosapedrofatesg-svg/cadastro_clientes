@@ -1,11 +1,11 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
-
 from app.database import SessionLocal
 from app import models, schemas
 
 router = APIRouter()
 
+# Função para pegar o banco de dados
 def get_db():
     db = SessionLocal()
     try:
@@ -13,114 +13,65 @@ def get_db():
     finally:
         db.close()
 
-def identificar_tipo_pessoa(documento: str) -> str:
-    if len(documento) == 11:
-        return "PF"
-    elif len(documento) == 14:
-        return "PJ"
+@router.post("/clientes")
+def criar_cliente(cliente: schemas.ClienteCreate, db: Session = Depends(get_db)):
+    # Verifica se é CPF ou CNPJ pelo tamanho
+    if len(cliente.documento) == 11:
+        tipo = "PF"
+    elif len(cliente.documento) == 14:
+        tipo = "PJ"
     else:
-        return ""
+        raise HTTPException(status_code=400, detail="Documento inválido")
 
-@router.post(
-    "/clientes",
-    response_model=schemas.ClienteResponse,
-    status_code=status.HTTP_201_CREATED,
-    summary="Cadastrar cliente",
-    description="Endpoint para cadastro de clientes (PF ou PJ)"
-)
-def criar_cliente(
-    cliente: schemas.ClienteCreate,
-    db: Session = Depends(get_db)
-):
-   
-    tipo_pessoa = identificar_tipo_pessoa(cliente.documento)
-    if not tipo_pessoa:
-        raise HTTPException(
-            status_code=400,
-            detail="Documento inválido"
-        )
-
-   
-    cliente_existente = (
-        db.query(models.Cliente)
-        .filter(models.Cliente.documento == cliente.documento)
-        .first()
-    )
-
-    if cliente_existente:
-        raise HTTPException(
-            status_code=409,
-            detail="Cliente já existe"
-        )
-
-  
+    # Cria o objeto do cliente
     novo_cliente = models.Cliente(
         nome=cliente.nome,
         documento=cliente.documento,
-        tipo_pessoa=tipo_pessoa,
+        tipo_pessoa=tipo,
         email=cliente.email
     )
-
+    
     db.add(novo_cliente)
-    db.commit()
+    db.commit() # Salva o cliente primeiro para gerar o ID
     db.refresh(novo_cliente)
 
-    
-    for tel in cliente.telefones:
-        telefone = models.Telefone(
-            tipo=tel.tipo,
-            numero=tel.numero,
+    # Salva os telefones
+    for t in cliente.telefones:
+        novo_tel = models.Telefone(
+            tipo=t.tipo,
+            numero=t.numero,
             cliente_id=novo_cliente.id
         )
-        db.add(telefone)
+        db.add(novo_tel)
 
-    
-    for end in cliente.enderecos:
-        endereco = models.Endereco(
-            tipo=end.tipo,
-            tipo_logradouro=end.tipo_logradouro,
-            logradouro=end.logradouro,
-            numero=end.numero,
-            bairro=end.bairro,
-            cidade=end.cidade,
-            estado=end.estado,
-            cep=end.cep,
+    # Salva os endereços
+    for e in cliente.enderecos:
+        novo_end = models.Endereco(
+            tipo=e.tipo,
+            tipo_logradouro=e.tipo_logradouro,
+            logradouro=e.logradouro,
+            numero=e.numero,
+            bairro=e.bairro,
+            cidade=e.cidade,
+            estado=e.estado,
+            cep=e.cep,
             cliente_id=novo_cliente.id
         )
-        db.add(endereco)
+        db.add(novo_end)
 
-    db.commit()
-
+    db.commit() # Salva tudo no final
     return novo_cliente
 
-@router.get("/clientes", response_model=list[schemas.ClienteResponse])
+@router.get("/clientes")
 def listar_clientes(db: Session = Depends(get_db)):
-    clientes = db.query(models.Cliente).all()
-    return clientes
+    return db.query(models.Cliente).all()
 
-@router.delete(
-    "/clientes/{cliente_id}",
-    status_code=status.HTTP_204_NO_CONTENT,
-    summary="Excluir cliente",
-    description="Endpoint para excluir um cliente pelo ID"
-)
-def deletar_cliente(
-    cliente_id: int,
-    db: Session = Depends(get_db)
-):
-    cliente = (
-        db.query(models.Cliente)
-        .filter(models.Cliente.id == cliente_id)
-        .first()
-    )
-
+@router.delete("/clientes/{cliente_id}")
+def deletar_cliente(cliente_id: int, db: Session = Depends(get_db)):
+    cliente = db.query(models.Cliente).filter(models.Cliente.id == cliente_id).first()
     if not cliente:
-        raise HTTPException(
-            status_code=404,
-            detail="Cliente não encontrado"
-        )
-
+        raise HTTPException(status_code=404, detail="Cliente não encontrado")
+    
     db.delete(cliente)
     db.commit()
-
-    return
+    return {"mensagem": "Cliente deletado com sucesso"}

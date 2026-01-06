@@ -24,12 +24,28 @@ class ClienteCreate(BaseModel):
     telefones: List[TelefoneBase]
     enderecos: List[EnderecoBase]
 
+class TelefoneResponse(TelefoneBase):
+    id: int
+
+    class Config:
+        from_attributes = True
+
+
+class EnderecoResponse(EnderecoBase):
+    id: int
+
+    class Config:
+        from_attributes = True
+
+
 class ClienteResponse(BaseModel):
     id: int
     nome: str
     documento: str
     tipo_pessoa: str
     email: str
+    telefones: List[TelefoneResponse]
+    enderecos: List[EnderecoResponse]
 
     class Config:
         from_attributes = True
